@@ -76,6 +76,8 @@ pub struct StoreError;
 #[allow(async_fn_in_trait)]
 pub trait Outbox {
     /// Purge expired jobs and claim an eligible job with a fencing token.
+    /// Before submission, recheck the current device switch and the policy on
+    /// the message's webhook configuration. An accepted job only polls the relay.
     async fn claim(&self, now: i64, lease_until: i64) -> Result<Option<Job>, StoreError>;
     /// Update only the current lease. InvalidTarget also removes the exact target version.
     async fn finish(&self, job: &Job, finish: Finish) -> Result<(), StoreError>;

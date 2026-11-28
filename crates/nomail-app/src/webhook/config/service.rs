@@ -1,6 +1,6 @@
 use super::{
     ConfigError, ConfigId, ConfigPage, ConfigRecord, ConfigResult, ConfigView, CreateConfig,
-    UpdateConfig,
+    PushPolicy, UpdateConfig,
 };
 use crate::{
     pagination::Page,
@@ -24,6 +24,7 @@ pub struct ConfigPatch {
     pub name: Option<String>,
     pub platform: Option<EncryptedPlatform>,
     pub description: Option<String>,
+    pub push_policy: Option<PushPolicy>,
 }
 /// Provider and encrypted configuration must be replaced atomically.
 pub struct EncryptedPlatform {
@@ -87,6 +88,7 @@ impl<S: WebhookConfigStore, R: WebhookConfigRuntime> WebhookConfigService<S, R> 
             platform: platform.summary(),
             enabled: record.enabled,
             description: record.description,
+            push_policy: record.push_policy.unwrap_or_default(),
         })
     }
     pub async fn list(&self, user_id: i64, query: ConfigPage) -> ConfigResult<Page<ConfigView>> {
@@ -147,6 +149,7 @@ impl<S: WebhookConfigStore, R: WebhookConfigRuntime> WebhookConfigService<S, R> 
             name: command.name,
             platform,
             description: command.description,
+            push_policy: command.push_policy,
         };
         self.mutate(user_id, id, ConfigMutation::Patch(patch)).await
     }

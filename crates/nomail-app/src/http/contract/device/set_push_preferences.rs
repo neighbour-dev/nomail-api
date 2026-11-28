@@ -9,7 +9,7 @@ endpoint! {
         auth: Bearer,
         operation_id: "setPushPreferences",
         tag: "Device",
-        summary: "更新当前设备的推送总开关和等级开关",
+        summary: "更新当前设备的推送总开关",
         request: PushPreferences,
         query: (),
         response: (),

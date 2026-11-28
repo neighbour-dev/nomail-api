@@ -22,15 +22,17 @@ API 后台提交任务和查询状态时均发送 `Authorization: Bearer <实例
 
 API 将设备 Token、渠道、消息与投递 ID，以及通知文案交给中转。标题为 `NoMail: <消息标题>`（超长时按 UTF-8 字符边界截断），正文使用收件箱里的消息摘要。消息标题和摘要会经过官方中转及 APNs／FCM，可能出现在锁屏上；原始 Webhook 和请求头不会发送。App 点开通知后可用 `messageId` 向原 API 实例读取 `GET /api/messages/{id}`；App 自身仍需实现设备注册、通知展示与跳转。
 
-## 通知等级
+## 设备开关和项目策略
 
-`GET /api/device/push/preferences` 读取当前登录设备的通知设置，`PUT /api/device/push/preferences` 一次保存总开关和四个等级开关。两个接口均要求 API access token，设备由登录会话识别；同账号的其他设备不受影响。
+`GET /api/device/push/preferences` 读取当前登录设备的通知总开关，`PUT /api/device/push/preferences` 只接收 `{"enabled":true}` 或 `{"enabled":false}`。设备由登录会话识别，默认关闭；同账号的其他设备不受影响。
+
+每条 Webhook 接收配置有自己的 `pushPolicy`，同账号的所有设备共享。配置列表和详情返回该字段；通过 `PATCH /api/webhook/configs/{id}` 一次替换四个等级开关：
 
 ```json
-{"enabled":true,"low":false,"normal":true,"high":true,"urgent":true}
+{"pushPolicy":{"low":false,"normal":true,"high":true,"urgent":true}}
 ```
 
-总开关默认关闭，四个等级默认开启。App 获得系统通知权限后才能登记设备 Token 并开启推送；权限被撤回时，应删除设备 Token。后端只为会话有效、已登记 Token 且总开关与消息等级都开启的设备创建推送任务。关闭推送不影响收件箱和 SSE。
+所有项目的四个等级默认开启，全部关闭可静音该项目。App 获得系统通知权限后才能登记设备 Token 并开启推送；权限被撤回时，应删除设备 Token。后端只为会话有效、已登记 Token、设备开关开启且项目允许该消息等级的设备创建推送任务。关闭推送不影响收件箱和 SSE。
 
 设备设置在退出后保留；重新登录需要重新同步 Token。后台领取尚未交接的任务时也会检查当前开关；在任务期限内重新开启，已有待发任务仍可能发送。已交接给中转的任务无法撤回。重新开启不会补推关闭期间入库的消息。
 

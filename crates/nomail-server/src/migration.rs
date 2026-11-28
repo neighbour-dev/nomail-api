@@ -11,6 +11,7 @@ impl MigratorTrait for Migrator {
             Box::new(RawStorage),
             Box::new(MessageSummary),
             Box::new(Push),
+            Box::new(ProjectPushPolicy),
         ]
     }
 }
@@ -23,6 +24,27 @@ struct MessageCursor;
 struct RawStorage;
 struct MessageSummary;
 struct Push;
+struct ProjectPushPolicy;
+impl MigrationName for ProjectPushPolicy {
+    fn name(&self) -> &str {
+        "m006_project_push_policy"
+    }
+}
+#[async_trait::async_trait]
+impl MigrationTrait for ProjectPushPolicy {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let transaction = manager.get_connection().begin().await?;
+        transaction
+            .execute_unprepared(include_str!("../migrations/006_project_push_policy.sql"))
+            .await?;
+        transaction.commit().await
+    }
+    async fn down(&self, _: &SchemaManager) -> Result<(), DbErr> {
+        Err(DbErr::Custom(
+            "destructive storage rollback is disabled".into(),
+        ))
+    }
+}
 impl MigrationName for Push {
     fn name(&self) -> &str {
         "m005_push"

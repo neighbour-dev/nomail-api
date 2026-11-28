@@ -1,5 +1,5 @@
 use super::endpoint;
-use super::get_config::ConfigResponse;
+use super::get_config::{ConfigResponse, PushPolicy};
 use crate::http::{Environment, HttpResult, dispatch::EndpointCall};
 use crate::webhook::{
     PlatformConfig,
@@ -66,10 +66,18 @@ pub struct UpdateConfigRequest {
     #[serde(default, deserialize_with = "present")]
     #[cfg_attr(feature = "openapi", schemars(with = "String", transform = omit_missing_default))]
     pub description: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    #[cfg_attr(feature = "openapi", schemars(with = "PushPolicy", transform = omit_missing_default))]
+    pub push_policy: Option<PushPolicy>,
 }
 impl TryFrom<UpdateConfigRequest> for crate::webhook::config::UpdateConfig {
     type Error = ConfigError;
     fn try_from(request: UpdateConfigRequest) -> ConfigResult<Self> {
-        Self::new(request.name, request.platform, request.description)
+        Self::new(
+            request.name,
+            request.platform,
+            request.description,
+            request.push_policy.map(Into::into),
+        )
     }
 }

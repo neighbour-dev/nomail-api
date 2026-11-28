@@ -15,6 +15,7 @@ pub struct Model {
     pub encrypted_platform: String,
     pub enabled: bool,
     pub description: Option<String>,
+    pub push_policy: Option<String>,
 }
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
 pub enum Relation {}

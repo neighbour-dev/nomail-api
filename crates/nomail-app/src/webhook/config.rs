@@ -3,6 +3,7 @@ mod input;
 mod service;
 pub use error::{ConfigError, ConfigResult};
 pub use input::{ConfigId, ConfigPage, CreateConfig, UpdateConfig};
+use serde::{Deserialize, Serialize};
 pub use service::*;
 
 #[cfg(test)]
@@ -17,27 +18,8 @@ pub struct ConfigRecord {
     pub encrypted_platform: String,
     pub enabled: bool,
     pub description: String,
-}
-impl ConfigRecord {
-    pub fn new(
-        id: i64,
-        name: String,
-        key: String,
-        provider: super::Provider,
-        encrypted_platform: String,
-        enabled: bool,
-        description: String,
-    ) -> Self {
-        Self {
-            id,
-            name,
-            key,
-            provider,
-            encrypted_platform,
-            enabled,
-            description,
-        }
-    }
+    /// No explicit policy means all notification levels are enabled.
+    pub push_policy: Option<PushPolicy>,
 }
 
 pub struct ConfigView {
@@ -47,6 +29,28 @@ pub struct ConfigView {
     pub platform: super::PlatformSummary,
     pub enabled: bool,
     pub description: String,
+    pub push_policy: PushPolicy,
+}
+
+/// Project-level notification policy shared by all devices of the account.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct PushPolicy {
+    pub low: bool,
+    pub normal: bool,
+    pub high: bool,
+    pub urgent: bool,
+}
+
+impl Default for PushPolicy {
+    fn default() -> Self {
+        Self {
+            low: true,
+            normal: true,
+            high: true,
+            urgent: true,
+        }
+    }
 }
 
 /// Decode only trusted encrypted storage. Never expose parse errors or plaintext.

@@ -238,12 +238,22 @@ test('Workers API on real local D1 and Durable Objects', { timeout: 180_000 }, a
     }
     const registration = '/api/device/push/token';
     const pushPreferences = '/api/device/push/preferences';
-    assert.deepEqual(await api('GET', pushPreferences, undefined, token),
-      { enabled: false, low: true, normal: true, high: true, urgent: true });
+    const allLevels = { low: true, normal: true, high: true, urgent: true };
+    assert.deepEqual(config.pushPolicy, allLevels);
+    assert.deepEqual(await api('GET', pushPreferences, undefined, token), { enabled: false });
     await api('PUT', pushPreferences, { low: false }, token, 400);
-    const preferences = { enabled: true, low: false, normal: true, high: true, urgent: true };
+    await api('PUT', pushPreferences, { enabled: true, ...allLevels }, token, 400);
+    const preferences = { enabled: true };
     await api('PUT', pushPreferences, preferences, token);
     assert.deepEqual(await api('GET', pushPreferences, undefined, token), preferences);
+    const otherDevice = (await api('POST', '/api/auth/login', loginBody('push-second-device'))).accessToken;
+    assert.deepEqual(await api('GET', pushPreferences, undefined, otherDevice), { enabled: false });
+    await api('PATCH', configPath, { pushPolicy: null }, token, 400);
+    await api('PATCH', configPath, { pushPolicy: { low: false } }, token, 400);
+    const pushPolicy = { ...allLevels, low: false };
+    assert.deepEqual((await api('PATCH', configPath, { pushPolicy }, otherDevice)).pushPolicy, pushPolicy);
+    assert.deepEqual((await api('GET', configPath, undefined, token)).pushPolicy, pushPolicy);
+    await api('DELETE', '/api/device/push-second-device', undefined, token);
     await api('PUT', registration, { deviceToken: 'ABCDEF' }, token, 400);
     await api('PUT', registration, { channel: 'apns', token: 'ABCDEF' }, token, 400);
     await api('PUT', registration, { channel: 'ios', deviceToken: 'ABCDEF' }, token, 400);
@@ -963,8 +973,7 @@ test('Workers API on real local D1 and Durable Objects', { timeout: 180_000 }, a
     await api('DELETE', '/api/device/b', undefined, token);
     assert.ok(!(await api('GET', '/api/device', undefined, token)).some(device => device.deviceId === 'b'));
     await api('GET', '/api/auth/devices', undefined, token, 404);
-    assert.deepEqual(await api('GET', pushPreferences, undefined, token),
-      { enabled: false, low: true, normal: true, high: true, urgent: true });
+    assert.deepEqual(await api('GET', pushPreferences, undefined, token), { enabled: false });
     await api('PUT', pushPreferences, preferences, token);
     await api('PUT', registration, { channel: 'fcm', deviceToken: 'MutedDeviceToken' }, token);
     const muted = await receive({ id: 'muted-event', title: 'Muted', level: 'low' });

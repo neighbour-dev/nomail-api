@@ -37,20 +37,21 @@ struct Store {
     deleted: Cell<bool>,
 }
 fn fixture() -> ConfigRecord {
-    ConfigRecord::new(
-        1,
-        "Name".into(),
-        "key".into(),
-        Provider::Generic,
-        crate::security::encrypt(
+    ConfigRecord {
+        id: 1,
+        name: "Name".into(),
+        key: "key".into(),
+        provider: Provider::Generic,
+        encrypted_platform: crate::security::encrypt(
             r#"{"provider":"generic","credentials":{"type":"none"}}"#,
             &[9; 32],
             &[0; 12],
         )
         .unwrap(),
-        true,
-        "description".into(),
-    )
+        enabled: true,
+        description: "description".into(),
+        push_policy: None,
+    }
 }
 impl WebhookConfigStore for Store {
     async fn list_owned(
@@ -74,15 +75,16 @@ impl WebhookConfigStore for Store {
         assert!(c.enabled);
         self.writes.set(self.writes.get() + 1);
         *self.encrypted.borrow_mut() = c.encrypted_platform.clone();
-        Ok(ConfigRecord::new(
-            1,
-            c.name.clone(),
-            c.key.clone(),
-            c.provider,
-            c.encrypted_platform.clone(),
-            c.enabled,
-            c.description.clone(),
-        ))
+        Ok(ConfigRecord {
+            id: 1,
+            name: c.name.clone(),
+            key: c.key.clone(),
+            provider: c.provider,
+            encrypted_platform: c.encrypted_platform.clone(),
+            enabled: c.enabled,
+            description: c.description.clone(),
+            push_policy: None,
+        })
     }
     async fn mutate_owned(
         &self,
@@ -104,6 +106,7 @@ impl WebhookConfigStore for Store {
                     ciphertext: p.ciphertext.clone(),
                 }),
                 description: p.description.clone(),
+                push_policy: p.push_policy,
             }),
             ConfigMutation::Enabled(enabled) => ConfigMutation::Enabled(*enabled),
             ConfigMutation::Delete => {
@@ -159,7 +162,7 @@ async fn patches_are_sparse_empty_is_read_and_secret_never_crosses_store_in_plai
     s.update(
         7,
         id(),
-        UpdateConfig::new(Some("New".into()), None, None).unwrap(),
+        UpdateConfig::new(Some("New".into()), None, None, None).unwrap(),
     )
     .await
     .unwrap();
@@ -174,7 +177,7 @@ async fn patches_are_sparse_empty_is_read_and_secret_never_crosses_store_in_plai
     s.update(
         7,
         id(),
-        UpdateConfig::new(None, Some(platform("replacement")), None).unwrap(),
+        UpdateConfig::new(None, Some(platform("replacement")), None, None).unwrap(),
     )
     .await
     .unwrap();
@@ -199,7 +202,7 @@ async fn validation_scope_soft_deletion_and_runtime_failure_precede_writes() {
         Err(ConfigError::InvalidInput(_))
     ));
     assert!(matches!(
-        UpdateConfig::new(None, Some(platform("")), None),
+        UpdateConfig::new(None, Some(platform("")), None, None),
         Err(ConfigError::InvalidInput(_))
     ));
     for value in [0, -1, i64::MIN] {
@@ -215,7 +218,7 @@ async fn validation_scope_soft_deletion_and_runtime_failure_precede_writes() {
             s.update(
                 uid,
                 id(),
-                UpdateConfig::new(Some("Other".into()), None, None).unwrap()
+                UpdateConfig::new(Some("Other".into()), None, None, None).unwrap()
             )
             .await,
             Err(ConfigError::NotFound)

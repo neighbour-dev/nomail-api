@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 pub(crate) struct Store<'a>(pub &'a db::Store);
 const OWNED: &str = "id=? AND user_id=? AND deleted_at IS NULL";
 // Internal storage projection; the application decrypts and redacts before HTTP.
-const COLUMNS: &str = "id,name,key,provider,encrypted_platform,enabled,description";
+const COLUMNS: &str = "id,name,key,provider,encrypted_platform,enabled,description,push_policy";
 fn storage(error: db::StorageError) -> ConfigError {
     match error {
         db::StorageError::Conflict => ConfigError::Conflict,
@@ -22,19 +22,24 @@ fn invalid(message: &str) -> ConfigError {
 }
 fn response(row: Value) -> ConfigResult<ConfigRecord> {
     let text = |key: &str| row[key].as_str().unwrap_or_default().to_owned();
-    Ok(ConfigRecord::new(
-        row["id"]
+    Ok(ConfigRecord {
+        id: row["id"]
             .as_i64()
             .ok_or_else(|| invalid("invalid config id"))?,
-        text("name"),
-        text("key"),
-        text("provider")
+        name: text("name"),
+        key: text("key"),
+        provider: text("provider")
             .parse()
             .map_err(|_| invalid("invalid stored provider"))?,
-        text("encrypted_platform"),
-        row["enabled"].as_i64() == Some(1),
-        text("description"),
-    ))
+        encrypted_platform: text("encrypted_platform"),
+        enabled: row["enabled"].as_i64() == Some(1),
+        description: text("description"),
+        push_policy: row["push_policy"]
+            .as_str()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| invalid("invalid stored push policy"))?,
+    })
 }
 impl WebhookConfigStore for Store<'_> {
     async fn list_owned(
@@ -114,6 +119,12 @@ impl WebhookConfigStore for Store<'_> {
                 if let Some(platform) = &patch.platform {
                     sets.extend(["provider=?", "encrypted_platform=?"]);
                     values.extend([json!(platform.provider), json!(platform.ciphertext)]);
+                }
+                if let Some(policy) = &patch.push_policy {
+                    let encoded = serde_json::to_string(policy)
+                        .map_err(|_| invalid("push policy encoding failed"))?;
+                    sets.push("push_policy=?");
+                    values.push(json!(encoded));
                 }
             }
         }

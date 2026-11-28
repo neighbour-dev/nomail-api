@@ -10,6 +10,7 @@
 
 - 消息列表和 Webhook 配置列表在省略 `page` 和 `pageSize` 时仍分别使用 `1` 和 `20`。显式传入空值、非整数、`page < 1` 或不在 `1–100` 内的 `pageSize` 时，返回 HTTP `400`，不再静默使用默认值或截断。
 - 账号和 Webhook 配置的字段校验失败时，HTTP `400` 的 `msg` 可同时列出多个字段及失败原因。
+- **推送设置 API 不兼容变更：**`GET`／`PUT /api/device/push/preferences` 只读写当前设备的 `enabled`。四个等级开关移至 Webhook 接收配置的 `pushPolicy`，同账号的设备共享；所有项目默认四级全开。升级保留设备总开关和推送注册，丢弃旧的设备等级偏好。Server 启动时自动迁移；Workers 部署前需应用 D1 的 `0006_project_push_policy.sql`。
 
 ## [0.6.0] - 2026-11-26
 

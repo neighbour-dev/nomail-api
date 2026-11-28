@@ -19,17 +19,24 @@ fn storage(error: DbErr) -> ConfigError {
     }
 }
 fn response(c: webhook::Model) -> ConfigResult<ConfigRecord> {
-    Ok(ConfigRecord::new(
-        c.id,
-        c.name,
-        c.key,
-        c.provider
+    Ok(ConfigRecord {
+        id: c.id,
+        name: c.name,
+        key: c.key,
+        provider: c
+            .provider
             .parse()
             .map_err(|e: nomail_app::webhook::WebhookError| ConfigError::Internal(e.to_string()))?,
-        c.encrypted_platform,
-        c.enabled,
-        c.description.unwrap_or_default(),
-    ))
+        encrypted_platform: c.encrypted_platform,
+        enabled: c.enabled,
+        description: c.description.unwrap_or_default(),
+        push_policy: c
+            .push_policy
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| ConfigError::Internal("invalid stored push policy".into()))?,
+    })
 }
 fn owned(user_id: i64) -> sea_orm::Select<webhook::Entity> {
     webhook::Entity::find()
@@ -129,6 +136,11 @@ impl WebhookConfigStore for Store<'_> {
                 }
                 if let Some(v) = &patch.description {
                     update = update.col_expr(webhook::Column::Description, Expr::value(v.clone()));
+                }
+                if let Some(policy) = &patch.push_policy {
+                    let encoded = serde_json::to_string(policy)
+                        .map_err(|_| ConfigError::Internal("push policy encoding failed".into()))?;
+                    update = update.col_expr(webhook::Column::PushPolicy, Expr::value(encoded));
                 }
             }
         }

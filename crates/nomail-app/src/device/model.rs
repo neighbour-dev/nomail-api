@@ -2,7 +2,7 @@ use super::{DeviceError, DeviceResult};
 use crate::{auth::Session, push::Channel};
 use chrono::{DateTime, Utc};
 use garde::Validate;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 #[derive(Clone, Deserialize)]
 pub struct Device {
@@ -103,25 +103,9 @@ impl<'a> DeviceId<'a> {
     }
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Default)]
 pub struct PushPreferences {
     pub enabled: bool,
-    pub low: bool,
-    pub normal: bool,
-    pub high: bool,
-    pub urgent: bool,
-}
-
-impl Default for PushPreferences {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            low: true,
-            normal: true,
-            high: true,
-            urgent: true,
-        }
-    }
 }
 
 #[derive(Validate)]

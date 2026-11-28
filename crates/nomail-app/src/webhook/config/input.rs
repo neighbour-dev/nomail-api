@@ -1,5 +1,5 @@
 //! Validated business inputs. Plaintext credentials are deliberately not Debug/Serialize.
-use super::{ConfigError, ConfigResult};
+use super::{ConfigError, ConfigResult, PushPolicy};
 use crate::{error::validate_input, webhook::PlatformConfig};
 use garde::Validate;
 
@@ -69,7 +69,7 @@ impl CreateConfig {
     }
 }
 
-/// Missing fields are kept; a supplied platform is a complete replacement.
+/// Missing fields are kept; a supplied platform or push policy is a complete replacement.
 #[derive(Default, Validate)]
 pub struct UpdateConfig {
     #[garde(length(chars, min = 1, max = MAX_NAME_LENGTH))]
@@ -78,23 +78,30 @@ pub struct UpdateConfig {
     pub(super) description: Option<String>,
     #[garde(inner(custom(validate_platform)))]
     pub(super) platform: Option<PlatformConfig>,
+    #[garde(skip)]
+    pub(super) push_policy: Option<PushPolicy>,
 }
 impl UpdateConfig {
     pub fn new(
         name: Option<String>,
         platform: Option<PlatformConfig>,
         description: Option<String>,
+        push_policy: Option<PushPolicy>,
     ) -> ConfigResult<Self> {
         let input = Self {
             name,
             platform,
             description,
+            push_policy,
         };
         validate_input(&input).map_err(ConfigError::InvalidInput)?;
         Ok(input)
     }
     pub fn is_empty(&self) -> bool {
-        self.name.is_none() && self.platform.is_none() && self.description.is_none()
+        self.name.is_none()
+            && self.platform.is_none()
+            && self.description.is_none()
+            && self.push_policy.is_none()
     }
 }
 

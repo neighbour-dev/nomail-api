@@ -76,8 +76,9 @@ impl DeviceStore for Store<'_> {
         let Some(row) = row else {
             return Ok(PushPreferences::default());
         };
-        let settings: String = row.try_get("", "settings").map_err(storage)?;
-        serde_json::from_str(&settings).map_err(|_| DeviceError::Internal)
+        Ok(PushPreferences {
+            enabled: row.try_get("", "enabled").map_err(storage)?,
+        })
     }
 
     async fn set_push_preferences(
@@ -86,7 +87,6 @@ impl DeviceStore for Store<'_> {
         preferences: PushPreferences,
         now: DateTime<Utc>,
     ) -> DeviceResult<()> {
-        let settings = serde_json::to_string(&preferences).map_err(|_| DeviceError::Internal)?;
         let row = self
             .0
             .query_one(statement(
@@ -97,7 +97,7 @@ impl DeviceStore for Store<'_> {
                     actor.session_id.into(),
                     actor.logged_in_at.to_rfc3339().into(),
                     now.timestamp().into(),
-                    settings.into(),
+                    preferences.enabled.into(),
                 ],
             ))
             .await

@@ -1,6 +1,9 @@
 use super::endpoint;
 use crate::http::{Environment, HttpResult, dispatch::EndpointCall};
-use crate::webhook::{PlatformSummary, config::ConfigView};
+use crate::webhook::{
+    PlatformSummary,
+    config::{ConfigView, PushPolicy as ProjectPolicy},
+};
 use serde::{Deserialize, Serialize};
 
 endpoint! {
@@ -45,6 +48,7 @@ pub struct ConfigResponse {
     pub enabled: bool,
     pub description: String,
     pub url: String,
+    pub push_policy: PushPolicy,
 }
 impl From<ConfigView> for ConfigResponse {
     fn from(config: ConfigView) -> Self {
@@ -56,6 +60,39 @@ impl From<ConfigView> for ConfigResponse {
             platform: config.platform,
             enabled: config.enabled,
             description: config.description,
+            push_policy: config.push_policy.into(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct PushPolicy {
+    pub low: bool,
+    pub normal: bool,
+    pub high: bool,
+    pub urgent: bool,
+}
+
+impl From<ProjectPolicy> for PushPolicy {
+    fn from(policy: ProjectPolicy) -> Self {
+        Self {
+            low: policy.low,
+            normal: policy.normal,
+            high: policy.high,
+            urgent: policy.urgent,
+        }
+    }
+}
+
+impl From<PushPolicy> for ProjectPolicy {
+    fn from(policy: PushPolicy) -> Self {
+        Self {
+            low: policy.low,
+            normal: policy.normal,
+            high: policy.high,
+            urgent: policy.urgent,
         }
     }
 }

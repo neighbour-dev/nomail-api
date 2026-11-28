@@ -10,7 +10,7 @@ endpoint! {
         auth: Bearer,
         operation_id: "getPushPreferences",
         tag: "Device",
-        summary: "读取当前设备的推送设置",
+        summary: "读取当前设备的推送总开关",
         request: (),
         query: (),
         response: PushPreferences,
@@ -39,32 +39,16 @@ impl GetPushPreferences {
 #[cfg_attr(feature = "openapi", derive(schemars::JsonSchema))]
 pub struct PushPreferences {
     pub enabled: bool,
-    pub low: bool,
-    pub normal: bool,
-    pub high: bool,
-    pub urgent: bool,
 }
 
 impl From<Preferences> for PushPreferences {
     fn from(p: Preferences) -> Self {
-        Self {
-            enabled: p.enabled,
-            low: p.low,
-            normal: p.normal,
-            high: p.high,
-            urgent: p.urgent,
-        }
+        Self { enabled: p.enabled }
     }
 }
 
 impl From<PushPreferences> for Preferences {
     fn from(p: PushPreferences) -> Self {
-        Self {
-            enabled: p.enabled,
-            low: p.low,
-            normal: p.normal,
-            high: p.high,
-            urgent: p.urgent,
-        }
+        Self { enabled: p.enabled }
     }
 }

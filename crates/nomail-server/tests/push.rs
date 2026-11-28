@@ -2,7 +2,8 @@ use actix_web::{App, HttpRequest, HttpResponse, HttpServer, http::StatusCode, te
 use chrono::Utc;
 use nomail_app::push::{self, Finish, Outbox, RelayConfig, Transport};
 use nomail_server::{AppState, app, config::Config, db, push as native, realtime::Hub};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, Database, DbBackend, Statement};
+use sea_orm_migration::MigratorTrait;
 use serde_json::{Value, json};
 use std::{net::TcpListener, sync::Mutex};
 
@@ -18,6 +19,62 @@ async fn push_schema_is_identical_on_both_runtimes() {
         include_str!("../migrations/005_push.sql"),
         include_str!("../../nomail-workers/migrations/0005_push.sql")
     );
+    assert_eq!(
+        include_str!("../migrations/006_project_push_policy.sql"),
+        include_str!("../../nomail-workers/migrations/0006_project_push_policy.sql")
+    );
+}
+
+#[actix_web::test]
+async fn upgrades_device_switches_and_registrations_without_reusing_old_levels() {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    nomail_server::migration::Migrator::up(&db, Some(5))
+        .await
+        .unwrap();
+    db.execute_unprepared(
+        r#"
+        INSERT INTO users(id, created_at, updated_at, username, password_hash)
+            VALUES (1, '2026-01-01', '2026-01-01', 'admin', 'test');
+        INSERT INTO devices(id, user_id, device_id, created_at, updated_at)
+            VALUES (1, 1, 'phone-a', '2026-01-01', '2026-01-01'),
+                   (2, 1, 'phone-b', '2026-01-01', '2026-01-01');
+        INSERT INTO webhook_configs(id, user_id, name, key, provider, encrypted_platform, created_at, updated_at)
+            VALUES (1, 1, 'existing', 'test-key', 'generic', 'test', '2026-01-01', '2026-01-01');
+        INSERT INTO push_preferences(device_id, enabled, levels)
+            VALUES (1, 1, '{"low":false,"normal":false,"high":false,"urgent":false}'),
+                   (2, 0, '{"low":true,"normal":true,"high":true,"urgent":true}');
+        INSERT INTO push_targets(device_id, channel, token, version)
+            VALUES (1, 'apns', 'ab12', 'original');
+        "#,
+    )
+    .await
+    .unwrap();
+    nomail_server::migration::Migrator::up(&db, None)
+        .await
+        .unwrap();
+    let results = db
+        .query_all(Statement::from_string(
+            DbBackend::Sqlite,
+            "SELECT p.*, t.version, w.push_policy FROM push_preferences p
+             LEFT JOIN push_targets t USING(device_id)
+             CROSS JOIN webhook_configs w ORDER BY p.device_id",
+        ))
+        .await
+        .unwrap();
+    assert_eq!(results.len(), 2);
+    assert!(results[0].try_get::<bool>("", "enabled").unwrap());
+    assert!(!results[1].try_get::<bool>("", "enabled").unwrap());
+    assert_eq!(
+        results[0].try_get::<String>("", "version").unwrap(),
+        "original"
+    );
+    assert!(
+        results[0]
+            .try_get::<Option<String>>("", "push_policy")
+            .unwrap()
+            .is_none()
+    );
+    assert!(results[0].try_get::<String>("", "levels").is_err());
 }
 
 #[actix_web::test]
@@ -94,35 +151,94 @@ async fn commits_once_and_retries_same_command_after_losing_relay_ack() {
         .status(),
         StatusCode::OK
     );
-    let source: Value = test::call_and_read_body_json(&api, test::TestRequest::post()
+    let create_project = |name| {
+        test::TestRequest::post()
         .uri("/api/webhook/configs").insert_header(auth.clone())
-        .set_json(json!({"name":"source","platform":{"provider":"generic","credentials":{"type":"none"}}}))
-        .to_request()).await;
+        .set_json(json!({"name":name,"platform":{"provider":"generic","credentials":{"type":"none"}}}))
+        .to_request()
+    };
+    let source: Value = test::call_and_read_body_json(&api, create_project("source")).await;
+    let other: Value = test::call_and_read_body_json(&api, create_project("other")).await;
     let webhook = source["data"]["url"].as_str().unwrap();
-    let receive =
-        |id: &str| {
-            test::TestRequest::post().uri(webhook)
+    let project_path = format!("/api/webhook/configs/{}", source["data"]["id"]);
+    let receive_for =
+        |url: &str, id: &str| {
+            test::TestRequest::post().uri(url)
         .set_json(json!({"id":id,"title":"private webhook title","content":"private webhook body"}))
         .to_request()
         };
-    let preferences = |normal| {
+    let receive = |id| receive_for(webhook, id);
+    let preferences = |authorization, enabled| {
         test::TestRequest::put()
             .uri(PREFERENCES)
-            .insert_header(auth.clone())
-            .set_json(json!({"enabled":true,"low":true,"normal":normal,"high":true,"urgent":true}))
+            .insert_header(authorization)
+            .set_json(json!({"enabled":enabled}))
             .to_request()
     };
+    let policy = |normal| json!({"low":true,"normal":normal,"high":true,"urgent":true});
+    let set_policy = |normal| {
+        test::TestRequest::patch()
+            .uri(&project_path)
+            .insert_header(auth.clone())
+            .set_json(json!({"pushPolicy":policy(normal)}))
+            .to_request()
+    };
+    assert_eq!(source["data"]["pushPolicy"], policy(true));
+    assert_eq!(other["data"]["pushPolicy"], policy(true));
     let outbox = native::Store(&db);
-    assert_eq!(
-        test::call_service(&api, preferences(false)).await.status(),
-        StatusCode::OK
-    );
+    for header in [auth.clone(), second_auth.clone()] {
+        assert_eq!(
+            test::call_service(&api, preferences(header, true))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+    }
+    let updated: Value = test::call_and_read_body_json(&api, set_policy(false)).await;
+    assert_eq!(updated["data"]["pushPolicy"], policy(false));
+    let synced: Value = test::call_and_read_body_json(
+        &api,
+        test::TestRequest::get()
+            .uri(&project_path)
+            .insert_header(second_auth.clone())
+            .to_request(),
+    )
+    .await;
+    assert_eq!(synced["data"]["pushPolicy"], policy(false));
     let muted: Value = test::call_and_read_body_json(&api, receive("muted-event")).await;
     assert_eq!(muted["data"]["duplicate"], false);
     let now = Utc::now().timestamp();
     assert!(outbox.claim(now, now + 60).await.unwrap().is_none());
+    let other_message: Value = test::call_and_read_body_json(
+        &api,
+        receive_for(
+            other["data"]["url"].as_str().unwrap(),
+            "other-project-event",
+        ),
+    )
+    .await;
+    let now = Utc::now().timestamp();
+    let mut tokens = Vec::new();
+    for _ in 0..2 {
+        let job = outbox.claim(now, now + 60).await.unwrap().unwrap();
+        assert_eq!(
+            job.message_id.to_string(),
+            other_message["data"]["messageId"]
+        );
+        tokens.push(job.token.clone());
+        outbox.finish(&job, Finish::Remove).await.unwrap();
+    }
+    tokens.sort();
+    assert_eq!(tokens, ["ab12", "cd34"]);
+    assert!(outbox.claim(now, now + 60).await.unwrap().is_none());
     assert_eq!(
-        test::call_service(&api, preferences(true)).await.status(),
+        test::call_service(&api, preferences(second_auth.clone(), false))
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        test::call_service(&api, set_policy(true)).await.status(),
         StatusCode::OK
     );
 
@@ -144,23 +260,33 @@ async fn commits_once_and_retries_same_command_after_losing_relay_ack() {
             .to_request(),
     )
     .await;
-    assert_eq!(
-        second_settings["data"],
-        json!({"enabled":false,"low":true,"normal":true,"high":true,"urgent":true})
-    );
+    assert_eq!(second_settings["data"], json!({"enabled":false}));
     let duplicate: Value = test::call_and_read_body_json(&api, receive("event-1")).await;
     let message_id = first["data"]["messageId"].clone();
     assert_eq!(first["data"]["duplicate"], false);
     assert_eq!(duplicate["data"]["duplicate"], true);
     assert_eq!(duplicate["data"]["messageId"], message_id);
     assert_eq!(
-        test::call_service(&api, preferences(false)).await.status(),
+        test::call_service(&api, set_policy(false)).await.status(),
         StatusCode::OK
     );
     let now = Utc::now().timestamp();
     assert!(outbox.claim(now, now + 60).await.unwrap().is_none());
     assert_eq!(
-        test::call_service(&api, preferences(true)).await.status(),
+        test::call_service(&api, set_policy(true)).await.status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        test::call_service(&api, preferences(auth.clone(), false))
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    assert!(outbox.claim(now, now + 60).await.unwrap().is_none());
+    assert_eq!(
+        test::call_service(&api, preferences(auth.clone(), true))
+            .await
+            .status(),
         StatusCode::OK
     );
     assert_eq!(

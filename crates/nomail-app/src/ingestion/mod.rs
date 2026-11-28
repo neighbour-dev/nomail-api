@@ -24,8 +24,9 @@ pub trait IngestionStore {
     /// Atomically insert the supplied record once. No state/TTL/default decisions.
     /// Deduplication includes configuration, scope and full key, survives soft
     /// deletion, and treats absent keys as independent deliveries.
-    /// When enabled, persist the push jobs for the newly inserted message in the
-    /// same commit. Duplicates must never produce jobs.
+    /// When push is enabled, persist jobs in the same commit for devices with
+    /// an active registration and their own push switch on, if the message's
+    /// webhook configuration allows its level. Duplicates never produce jobs.
     async fn insert_once(&self, message: &Message, push: bool) -> MessageResult<InsertOutcome>;
 }
 pub trait IngestionRuntime {
