@@ -15,7 +15,7 @@ async fn one_message_preserves_platform_detail_level_raw_and_independent_user_st
         jwt_secret: "test-message-model-secret".into(),
         jwt_issuer: "test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     };
     let database = db::connect(&config).await.unwrap();
     common::initialize(&database, &config).await.unwrap();

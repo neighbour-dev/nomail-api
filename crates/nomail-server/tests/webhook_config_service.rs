@@ -22,7 +22,7 @@ async fn config_service_preserves_sparse_concurrent_updates_credentials_and_scop
         jwt_secret: "config-service-test-secret".into(),
         jwt_issuer: "test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     };
     let database = db::connect(&config).await.unwrap();
     common::initialize(&database, &config).await.unwrap();

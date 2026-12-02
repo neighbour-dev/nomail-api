@@ -12,7 +12,7 @@ async fn concurrent_logins_and_webhook_deliveries_preserve_limits_and_uniqueness
         jwt_secret: "test-concurrency-secret".into(),
         jwt_issuer: "test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     };
     let database = db::connect(&config).await.unwrap();
     common::initialize(&database, &config).await.unwrap();

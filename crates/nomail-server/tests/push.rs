@@ -85,7 +85,7 @@ async fn commits_once_and_retries_same_command_after_losing_relay_ack() {
         jwt_secret: "push-test-jwt".into(),
         jwt_issuer: "test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     };
     let db = db::connect(&config).await.unwrap();
     common::initialize(&db, &config).await.unwrap();

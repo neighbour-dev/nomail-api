@@ -21,7 +21,7 @@ fn config(directory: &tempfile::TempDir) -> Config {
         jwt_secret: "test-only-secret".into(),
         jwt_issuer: "nomail-test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     }
 }
 

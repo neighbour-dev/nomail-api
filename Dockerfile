@@ -19,9 +19,10 @@ RUN apk upgrade --no-cache \
 RUN mkdir /data && chown nomail:nomail /data
 COPY --from=builder /out/ /usr/local/bin/
 COPY LICENSE /usr/share/licenses/nomail-api/LICENSE
-ENV PORT=3000 JWT_ISSUER=nomail-api TZ=Asia/Shanghai DATABASE_PATH=/data/nomail.db
+ENV NOMAIL_API_BIND=0.0.0.0:3000 JWT_ISSUER=nomail-api TZ=Asia/Shanghai DATABASE_PATH=/data/nomail.db
 EXPOSE 3000
 USER nomail
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
-    CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/api/health" || exit 1
+    CMD address="$(printf '%s' "$NOMAIL_API_BIND" | sed 's/^0\.0\.0\.0:/127.0.0.1:/; s/^\[::\]:/[::1]:/')"; \
+        wget -q -O /dev/null "http://$address/api/health" || exit 1
 ENTRYPOINT ["nomail-api"]

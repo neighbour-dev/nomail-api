@@ -14,7 +14,7 @@ async fn cursor_queries_preserve_scope_filters_order_and_deleted_boundaries() {
         jwt_secret: "local-cursor-test-secret".into(),
         jwt_issuer: "test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     };
     let database = db::connect(&config).await.unwrap();
     common::initialize(&database, &config).await.unwrap();

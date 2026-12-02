@@ -20,7 +20,7 @@ async fn shared_dispatch_preserves_routing_authentication_and_body_order() {
         jwt_secret: "dispatch-test-secret".into(),
         jwt_issuer: "test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     };
     let state = web::Data::new(AppState {
         db: db::connect(&config).await.unwrap(),

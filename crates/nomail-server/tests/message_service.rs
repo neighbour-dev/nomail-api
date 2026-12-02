@@ -20,7 +20,7 @@ async fn sparse_updates_bulk_limits_scope_and_raw_reads_use_the_shared_service()
         jwt_secret: "test-message-service-secret".into(),
         jwt_issuer: "test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     };
     let database = db::connect(&config).await.unwrap();
     common::initialize(&database, &config).await.unwrap();

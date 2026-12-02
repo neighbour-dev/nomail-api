@@ -1,19 +1,19 @@
-use std::{env, fmt};
+use std::{env, fmt, net::SocketAddr};
 
 /// Startup configuration errors, never HTTP responses or secret values.
 #[derive(Debug, PartialEq, Eq)]
 pub enum ConfigLoadError {
     MissingJwtSecret,
     EncryptionKey(&'static str),
-    InvalidPort,
+    InvalidBind,
 }
 impl fmt::Display for ConfigLoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::MissingJwtSecret => f.write_str("JWT_SECRET is required"),
             Self::EncryptionKey(message) => write!(f, "invalid SECRET_ENCRYPTION_KEY: {message}"),
-            Self::InvalidPort => {
-                f.write_str("invalid PORT: expected an integer between 0 and 65535")
+            Self::InvalidBind => {
+                f.write_str("invalid NOMAIL_API_BIND: expected an IP address and port")
             }
         }
     }
@@ -26,7 +26,7 @@ pub struct Config {
     pub jwt_secret: String,
     pub jwt_issuer: String,
     pub encryption_key: [u8; 32],
-    pub port: u16,
+    pub bind: SocketAddr,
 }
 
 impl Config {
@@ -44,9 +44,9 @@ impl Config {
             jwt_issuer: get("JWT_ISSUER", "nomail-api"),
             encryption_key: nomail_app::security::decode_key(&get("SECRET_ENCRYPTION_KEY", ""))
                 .map_err(ConfigLoadError::EncryptionKey)?,
-            port: get("PORT", "3000")
+            bind: get("NOMAIL_API_BIND", "127.0.0.1:3000")
                 .parse()
-                .map_err(|_| ConfigLoadError::InvalidPort)?,
+                .map_err(|_| ConfigLoadError::InvalidBind)?,
         })
     }
 }
@@ -74,22 +74,10 @@ mod tests {
             ("SECRET_ENCRYPTION_KEY", &key),
         ])
         .unwrap();
-        assert_eq!(config.port, 3000);
+        assert_eq!(config.bind, "127.0.0.1:3000".parse::<SocketAddr>().unwrap());
         assert_eq!(config.database_path, "./data/nomail.db");
         assert_eq!(config.jwt_issuer, "nomail-api");
         assert_eq!(config.encryption_key, [7; 32]);
-        for port in ["not-a-port", "-1", "65536"] {
-            let error = load(&[
-                ("JWT_SECRET", "private-jwt"),
-                ("SECRET_ENCRYPTION_KEY", &key),
-                ("PORT", port),
-            ])
-            .err()
-            .unwrap();
-            assert_eq!(error, ConfigLoadError::InvalidPort);
-            assert!(error.to_string().contains("PORT"));
-            assert!(!format!("{error:?}").contains("private-jwt"));
-        }
         let error = load(&[
             ("JWT_SECRET", "private-jwt"),
             ("SECRET_ENCRYPTION_KEY", "private-invalid-key"),
@@ -99,5 +87,28 @@ mod tests {
         assert!(matches!(error, ConfigLoadError::EncryptionKey(_)));
         assert!(error.to_string().contains("SECRET_ENCRYPTION_KEY"));
         assert!(!format!("{error} {error:?}").contains("private-invalid-key"));
+    }
+
+    #[test]
+    fn bind_accepts_ipv4_and_ipv6_and_rejects_invalid_addresses() {
+        let key = STANDARD.encode([7; 32]);
+        let load_bind = |bind| {
+            load(&[
+                ("JWT_SECRET", "private-jwt"),
+                ("SECRET_ENCRYPTION_KEY", &key),
+                ("NOMAIL_API_BIND", bind),
+            ])
+        };
+        for address in ["0.0.0.0:8080", "[::1]:3001"] {
+            assert_eq!(
+                load_bind(address).unwrap().bind,
+                address.parse::<SocketAddr>().unwrap()
+            );
+        }
+        for address in ["", "localhost:3000", "127.0.0.1", "127.0.0.1:65536"] {
+            let error = load_bind(address).err().unwrap();
+            assert_eq!(error, ConfigLoadError::InvalidBind);
+            assert!(error.to_string().contains("NOMAIL_API_BIND"));
+        }
     }
 }

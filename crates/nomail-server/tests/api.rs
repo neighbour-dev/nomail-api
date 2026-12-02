@@ -19,7 +19,7 @@ async fn all_api_contracts() {
         jwt_secret: "test-secret-at-least-32-characters".into(),
         jwt_issuer: "nomail-test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     };
     let database = db::connect(&config).await.unwrap();
     let state = web::Data::new(AppState {

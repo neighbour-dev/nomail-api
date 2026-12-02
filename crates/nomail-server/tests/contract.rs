@@ -23,7 +23,7 @@ async fn core_inventory_controls_routes_authentication_parameters_and_response_d
         jwt_secret: "contract-test-secret".into(),
         jwt_issuer: "test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     };
     let database = db::connect(&config).await.unwrap();
     common::initialize(&database, &config).await.unwrap();

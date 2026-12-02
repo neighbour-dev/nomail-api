@@ -8,7 +8,7 @@ fn config(dir: &tempfile::TempDir) -> Config {
         jwt_secret: "test-secret".into(),
         jwt_issuer: "test".into(),
         encryption_key: [7; 32],
-        port: 3000,
+        bind: ([127, 0, 0, 1], 3000).into(),
     }
 }
 fn login_request(id: &str) -> Login {
