@@ -1,145 +1,145 @@
-# 更新日志
+# Changelog
 
-本文件记录项目面向用户的重要变更，版本遵循语义化版本规范。
-项目版本统一定义在根目录 `Cargo.toml` 的 `[workspace.package].version`，四个 crate 继承同一个版本，不独立发布版本。
-以 Git 标签划分已发布版本；标签之后的变更记录在 `Unreleased`，不因源码版本号尚未调整而归入旧版本。`0.1.0` 及此前开发历史仅作简要概述。
+This file records notable user-facing changes. Versions follow Semantic Versioning.
+The project version is defined in `[workspace.package].version` in the root `Cargo.toml`. All four crates inherit the same version and are not released independently.
+Git tags define released versions. Changes after a tag belong under `Unreleased`, even if the source version has not yet been updated. Version `0.1.0` and earlier development history are summarized briefly.
 
 ## [Unreleased]
 
-### 变更
+### Changed
 
-- **Server 监听配置变更：**使用 `NOMAIL_API_BIND` 设置完整监听地址（如 `127.0.0.1:3000` 或 `[::1]:3000`），不再读取 `PORT`。原生运行默认监听 `127.0.0.1:3000`，Docker 镜像默认监听 `0.0.0.0:3000`；如需修改宿主机端口，直接编辑 `compose.yml` 的 `ports`。
-- 消息列表和 Webhook 配置列表在省略 `page` 和 `pageSize` 时仍分别使用 `1` 和 `20`。显式传入空值、非整数、`page < 1` 或不在 `1–100` 内的 `pageSize` 时，返回 HTTP `400`，不再静默使用默认值或截断。
-- 账号和 Webhook 配置的字段校验失败时，HTTP `400` 的 `msg` 可同时列出多个字段及失败原因。
-- **推送设置 API 不兼容变更：**`GET`／`PUT /api/device/push/preferences` 只读写当前设备的 `enabled`。四个等级开关移至 Webhook 接收配置的 `pushPolicy`，同账号的设备共享；所有项目默认四级全开。升级保留设备总开关和推送注册，丢弃旧的设备等级偏好。Server 启动时自动迁移；Workers 部署前需应用 D1 的 `0006_project_push_policy.sql`。
+- **Server listening configuration change:** Use `NOMAIL_API_BIND` to configure the full listening address, such as `127.0.0.1:3000` or `[::1]:3000`. `PORT` is no longer read. Native deployments default to `127.0.0.1:3000`, and Docker images default to `0.0.0.0:3000`. To change the host port, edit `ports` in `compose.yml` directly.
+- Message and Webhook configuration lists still default to `page=1` and `pageSize=20` when these parameters are omitted. Explicit empty values, non-integers, `page < 1`, or `pageSize` outside `1–100` now return HTTP `400` instead of silently applying defaults or clamping values.
+- When account or Webhook configuration field validation fails, the HTTP `400` response's `msg` can report multiple invalid fields and their reasons.
+- **Breaking push preferences API change:** `GET`/`PUT /api/device/push/preferences` now read and write only the current device's `enabled` flag. The four level switches move to `pushPolicy` on the Webhook receiving configuration, shared by devices under the same account. All four levels default to enabled for every project. Upgrades preserve the device-wide switch and push registrations but discard old per-device level preferences. Server migrates automatically at startup; Workers deployments must apply D1 migration `0006_project_push_policy.sql` before deploying.
 
 ## [0.6.0] - 2026-11-26
 
-### 新增
+### Added
 
-- Server 和 Workers 支持通过官方中转 `https://push.nomail.sg` 发送 iOS（APNs）和 Android（FCM）系统推送，两种渠道共用一个实例 Token。通知标题为 `NoMail: <消息标题>`，正文使用消息摘要。投递任务与新消息一同持久化。
-- `PUT`／`DELETE /api/device/push/token` 登记或删除当前设备的推送 Token；`GET`／`PUT /api/device/push/preferences` 管理当前设备的总开关及 `low`、`normal`、`high`、`urgent` 四个等级开关。总开关默认关闭，各等级默认开启；同账号的设备独立设置，收件箱和 SSE 不受推送开关影响。
-- 新增 Uptime Kuma 平台（`uptimekuma`），支持接收默认 JSON Webhook，Server 和 Workers 均可配置。
+- Server and Workers support iOS (APNs) and Android (FCM) system notifications through the official relay at `https://push.nomail.sg`, using one instance token for both channels. Notification titles use `NoMail: <message title>`, and bodies use the message summary. Delivery jobs are persisted together with new messages.
+- `PUT`/`DELETE /api/device/push/token` register or remove the current device's push token. `GET`/`PUT /api/device/push/preferences` manage its overall switch and the four `low`, `normal`, `high`, and `urgent` level switches. The overall switch defaults to off, and all levels default to on. Devices under the same account have independent settings; push switches do not affect the inbox or SSE.
+- Added the Uptime Kuma platform (`uptimekuma`), supporting its default JSON Webhooks on both Server and Workers.
 
-### 修复
+### Fixed
 
-- 完善 App Store Connect 通知展示，区分替代分发包与地区可用性事件标题，修复缺少可用性信息时的多余分隔符，以及空资源链接导致有效跳转链接缺失的问题。地区列表包含异常类型时，不再返回部分解析结果，而是省略该字段；完整内容仍可从原始通知中查看。
+- Improved App Store Connect notification rendering: distinguish alternative distribution package events from territory availability events, remove redundant separators when availability information is missing, and preserve valid destination links when resource links are empty. Territory lists containing unexpected value types are now omitted rather than partially parsed; the full content remains available in the raw notification.
 
-### 变更
+### Changed
 
-- **设备 API 路径不兼容变更：**设备列表改为 `GET /api/device`，删除设备和撤销会话分别改为 `DELETE /api/device/{deviceId}` 和 `DELETE /api/device/{deviceId}/session`。旧 `/api/auth/devices` 路径不再提供。登录、退出和刷新令牌接口不变。
+- **Breaking device API path change:** Device listing moves to `GET /api/device`; device deletion and session revocation move to `DELETE /api/device/{deviceId}` and `DELETE /api/device/{deviceId}/session`. The old `/api/auth/devices` paths are no longer available. Login, logout, and token refresh endpoints are unchanged.
 
-### 升级说明
+### Upgrade notes
 
-- 从 `0.5.0` 升级可保留现有数据。Server 启动时自动创建推送相关表；Workers 部署新代码前需应用 D1 的 `0005_push.sql`。
-- 客户端需同步更新设备接口路径。启用手机推送时，部署者需配置 `NOMAIL_PUSH_TOKEN`，App 需在获得系统通知权限后上报设备 Token 并开启该设备的推送。见[系统推送配置](docs/push.md)。
+- Upgrades from `0.5.0` preserve existing data. Server creates push-related tables automatically at startup; Workers deployments must apply D1 migration `0005_push.sql` before deploying the new code.
+- Clients must update device API paths. To enable mobile push, operators must configure `NOMAIL_PUSH_TOKEN`, and apps must register the device token and enable push for that device after obtaining system notification permission. See [Push configuration](docs/push.md).
 
 ## [0.5.0] - 2026-11-14
 
-### 新增
+### Added
 
-- 新增 Mailflare 平台（`mailflare`），支持收信、发信、发送失败及测试通知，使用 Secret 验签并按 Delivery ID 去重；Server 和 Workers 均可配置。不拉取邮件正文或附件。
-- 细化 Gitea 原生模型，按 v28.3.0 固定源码快照的 26 个对外事件、14 种载荷及自定义序列化核对字段，补齐用户 `username` 和仓库事件中组织对象的完整 User 字段。保留原生 JSON 层级、负数系统用户 ID 及实际收到的别名值，不联网补全资源。
-- 扩展 GitHub 详细数据模型，以固定快照官方 Webhook 规范中的 276 个事件/action 条目、76 个事件名为入口，补齐仓库/PR、安装和组织、安全告警、Projects v2、规则集、包、合并队列等原生嵌套字段，保留原生 JSON 层级；不调用 GitHub API 补全详情。
-- 扩展 Stripe 原生数据模型，依据固定版本官方公开 OpenAPI `2026-10-28.endive` 建模 200 个资源分支（含已删除资源，非事件类型数）及其详细嵌套结构，覆盖支付、Checkout、订阅、账单、退款、账户等资源。Snapshot/Thin 使用独立信封类型，区分可展开 ID/对象、整数金额和十进制字符串，保留字段缺失/null/实际值，并补充 Thin 的原因、关联资源与 Snapshot 事件 ID，供客户端进行结构化展示；不调用 Stripe API 补全详情。
+- Added the Mailflare platform (`mailflare`) for incoming mail, outgoing mail, delivery failures, and test notifications, with Secret-based signature verification and Delivery ID deduplication on both Server and Workers. Email bodies and attachments are not fetched.
+- Refined Gitea native models against a pinned v28.3.0 source snapshot, checking fields across 26 public events, 14 payload types, and custom serialization. Added user `username` and the full User fields for organization objects in repository events. Native JSON nesting, negative system user IDs, and received alias values are preserved; resources are not enriched through network requests.
+- Expanded GitHub detail models against a pinned official Webhook specification covering 276 event/action entries and 76 event names. Added native nested fields for repositories/PRs, installations and organizations, security alerts, Projects v2, rulesets, packages, merge queues, and more. Native JSON nesting is preserved; the GitHub API is not called to enrich details.
+- Expanded Stripe native models against the pinned official public OpenAPI version `2026-10-28.endive`, modeling 200 resource variants, including deleted resources (not event types), and their detailed nested structures. Coverage includes payments, Checkout, subscriptions, billing, refunds, accounts, and more. Snapshot and Thin events use separate envelope types, distinguish expandable IDs/objects, integer amounts, and decimal strings, and preserve missing/null/present values. Added Thin reasons, related resources, and Snapshot event IDs for structured client rendering. The Stripe API is not called to enrich details.
 
-### 变更
+### Changed
 
-- **消息 API 及 Rust 模型不兼容变更：**删除统一消息的 `source/content`，列表返回 `summary`，详情通过 `platformData` 和独立 raw 接口提供内容；平台原生同名字段不变。搜索暂时改为匹配 `title + summary`；SSE 仍只发送消息 ID 和接收时间。
-- **消息摘要规则变化：**新接收消息复用已解析的 `PlatformData`，按平台规则生成并保存摘要；合并空白，最多 30 个 Unicode 字符（按 Rust `char` 计数），超长时加 `…` 且计入上限。建模失败、无法生成摘要或摘要为空时保存固定摘要 `Cannot parse message content`，不再回退 JSON 或事件描述。摘要是接收时快照，不随详情解析器升级重算，列表查询不现场解析 raw。
-- **消息数据库不兼容变更：**Server/Workers 新增迁移，直接添加默认空字符串的 `summary` 列并删除 `source/content` 列，不检测旧库、不回填、不清空记录。旧消息摘要保持为空，列表原样返回；旧列数据会被删除，平台原生载荷和 raw 不变。
-- **Gitea 读取投影及 Rust API 不兼容变更：**集合中的合法 null 元素现在保留原位置，相关 Rust 字段改为可空元素集合；其他元素/字典值类型不兼容时整体省略集合字段并保留 raw，不再过滤并重排。Rust 调用方需调整新增字段的初始化及集合元素访问，详见 [Gitea 模型说明](crates/nomail-core/src/webhook/platforms/gitea/README.md)。
-- **GitHub 读取投影调整及 Rust API 不兼容变更：**根级 `comment` / `workflow` 支持对象或文本，保留部署审核评论和手动触发工作流名称；新增字段也会出现在已存 raw 消息的读取投影中。无法按目标元素/值类型提取的数组/字典整体省略并保留于 raw，不再过滤无效数组元素后改变索引。Rust 调用方需调整相关枚举匹配及结构体初始化，详见 [GitHub 模型说明](crates/nomail-core/src/webhook/platforms/github/README.md)。
-- **Stripe 平台数据读取投影不兼容变更：**保留原生 JSON 层级，不增加 NoMail 分支包装，但不保证响应字段集合与旧模型相同：已知资源改为按规范提取字段，未覆盖的历史/未知字段及类型异常值保留在 raw；未知资源或缺少资源判别字段时仍使用原生对象回退，未知顶层信封的 `platformData` 为 null。需要完整内容的客户端应读取 raw；Rust 调用方需匹配新的信封/资源枚举。验签、入库、优先级和 ACK 行为不变，也不实现 Issuing 同步授权决策。
-- 初始账号改为通过公开的 `POST /api/auth/setup` 接口创建，`GET /api/auth/setup` 查询初始化状态；用户名、密码由接口提交并校验强度。不再读取 `INITIAL_USERNAME` / `INITIAL_PASSWORD`，启动和登录不再自动创建账号。已有账号保持不变。初始化不使用密钥或时间窗口，公网新实例存在被抢先初始化的风险，请部署后及时完成；重新部署不会清除持久化账号。
-- **认证响应不兼容变更：**登录、刷新令牌、获取账号和修改账号响应移除 `requiresAccountSetup` 字段；客户端应改用 `GET /api/auth/setup` 返回的 `initialized` 判断实例是否已完成账号初始化。
+- **Breaking message API and Rust model change:** Removed unified message `source/content` fields. Lists return `summary`, while details expose content through `platformData` and the separate raw endpoint. Same-named native platform fields are unchanged. Search temporarily matches `title + summary`; SSE still sends only the message ID and receipt time.
+- **Message summary behavior change:** Newly received messages reuse parsed `PlatformData` to generate and store platform-specific summaries. Whitespace is collapsed, and summaries are limited to 30 Unicode characters, counted as Rust `char` values. Truncated summaries end with `…`, which counts toward the limit. If modeling fails or no non-empty summary can be generated, the stored summary is `Cannot parse message content`, with no fallback to JSON or event descriptions. Summaries are ingestion-time snapshots and are not recomputed when detail parsers change; list queries do not parse raw data on demand.
+- **Breaking message database change:** New Server/Workers migrations directly add a `summary` column defaulting to an empty string and drop `source/content`, without legacy database detection, backfilling, or clearing records. Existing messages retain empty summaries, returned unchanged in lists. Old column data is deleted; native platform payloads and raw data are unchanged.
+- **Breaking Gitea read projection and Rust API change:** Valid null collection elements now retain their positions, and corresponding Rust fields use collections of nullable elements. Other incompatible element or dictionary value types cause the entire collection field to be omitted while preserving raw data, rather than filtering and reordering elements. Rust callers must update initialization of added fields and collection element access. See [Gitea models](crates/nomail-core/src/webhook/platforms/gitea/README.md).
+- **GitHub read projection adjustment and breaking Rust API change:** Root-level `comment`/`workflow` fields accept objects or text, preserving deployment review comments and manually triggered workflow names. Added fields also appear in read projections of already stored raw messages. Arrays/dictionaries that cannot be extracted using the expected element/value types are omitted as a whole and preserved in raw data, rather than filtering invalid elements and changing indices. Rust callers must update enum matches and struct initialization. See [GitHub models](crates/nomail-core/src/webhook/platforms/github/README.md).
+- **Breaking Stripe platform data read projection change:** Native JSON nesting is preserved without additional NoMail variant wrappers, but response field sets are not guaranteed to match the old models. Known resources extract fields according to the specification; uncovered historical/unknown fields and values with unexpected types remain in raw data. Unknown resources or resources missing a discriminator still fall back to native objects. Unknown top-level envelopes produce null `platformData`. Clients requiring complete content should read raw data; Rust callers must adapt to the new envelope/resource enums. Signature verification, persistence, priority, and ACK behavior are unchanged. Issuing synchronous authorization decisions are not implemented.
+- Initial accounts are now created through the public `POST /api/auth/setup` endpoint; `GET /api/auth/setup` reports initialization status. Usernames and passwords are submitted through the API and validated for strength. `INITIAL_USERNAME`/`INITIAL_PASSWORD` are no longer read, and startup and login no longer create accounts automatically. Existing accounts are unchanged. Setup has no secret or time window, so a new publicly accessible instance could be initialized by someone else first; complete setup promptly after deployment. Redeployment does not clear persisted accounts.
+- **Breaking authentication response change:** Removed `requiresAccountSetup` from login, token refresh, account retrieval, and account update responses. Clients should use `initialized` from `GET /api/auth/setup` to determine whether instance account initialization is complete.
 
 ## [0.4.0] - 2026-11-12
 
-### 新增
+### Added
 
-- 原始事件增加请求头记录，排除已知鉴权、Cookie 和签名头，保留其余运行时可见头及重复值；支持非 ASCII 值。**自定义敏感头可能仍被保存，payload 不自动脱敏。**
+- Raw events now include recorded request headers, excluding known authentication, Cookie, and signature headers while preserving other runtime-visible headers, repeated values, and non-ASCII values. **Custom sensitive headers may still be stored, and payloads are not automatically redacted.**
 
-- 扩展 Telegram Bot API 数据模型，支持 29 类更新及消息、媒体元数据、回调、支付和 Business 等嵌套数据；不下载媒体或调用 Bot API。字段路径的不兼容调整见下文。
+- Expanded Telegram Bot API models to support 29 update types and nested message, media metadata, callback, payment, and Business data. Media is not downloaded, and the Bot API is not called. See breaking field path changes below.
 
-- 新增 App Store Connect 平台（`appstoreconnect`），使用独立 Webhook Secret，支持 12 类通知并按事件 ID 去重；不调用 Apple API 补全详情，也不处理内购/订阅 JWS 通知。
+- Added the App Store Connect platform (`appstoreconnect`), using a dedicated Webhook Secret, with 12 notification types and event ID deduplication. Apple APIs are not called to enrich details, and in-app purchase/subscription JWS notifications are not handled.
 
-- 新增独立 Gitea 平台（`gitea`），支持 Secret 验签、POST JSON/表单及 Issue/PR、Push、Release、Package、Workflow 等事件。手动 Replay 的新 Delivery ID 按新投递处理。本版升级仍须执行下述消息存储迁移。
+- Added the standalone Gitea platform (`gitea`), supporting Secret-based signature verification, POST JSON/form payloads, and Issue/PR, Push, Release, Package, Workflow, and other events. A new Delivery ID generated by manual Replay is treated as a new delivery. Upgrading to this version still requires the message storage migration described below.
 
-- 扩展 GitHub 数据模型，补齐 Issue/PR、审核、Push、Workflow、Check、Release、Discussion、Deployment 及编辑前信息。响应结构的不兼容调整见下文。
+- Expanded GitHub models with Issue/PR, review, Push, Workflow, Check, Release, Discussion, Deployment, and pre-edit data. See breaking response structure changes below.
 
-### 变更
+### Changed
 
-- OpenAPI JSON 不再随 Git 提交，开发和测试前需生成；发布版单独附带 `swagger.json` 及校验和，不放入 Docker 或二进制压缩包。`info.version` 改用项目版本，替代固定的 `1.0.0`。
+- OpenAPI JSON is no longer committed to Git and must be generated before development and testing. Releases attach `swagger.json` and its checksum separately; it is not included in Docker images or binary archives. `info.version` now uses the project version instead of the fixed `1.0.0`.
 
-- **接收行为变化：**鉴权及必要解码/解密成功后，未知事件/版本、缺少展示元数据或平台建模失败不再阻止入库，使用通用展示回退并保留 raw。缺少可靠事件 ID 时不去重。控制请求处理不变，鉴权、解密、格式解码、大小限制和存储失败仍不会返回成功 ACK。
+- **Ingestion behavior change:** After successful authentication and required decoding/decryption, unknown events/versions, missing display metadata, and platform modeling failures no longer prevent persistence. Generic display fallbacks are used, and raw data is preserved. Deliveries without a reliable event ID are not deduplicated. Control request handling is unchanged. Authentication, decryption, format decoding, size limit, and storage failures still do not receive successful ACKs.
 
-- **raw 接口不兼容变更：**`GET /api/messages/{id}/raw` 不再直接返回原文，改用 `{ code, msg, data }` JSON 包装，data 为 `{ header, payload, contentType }`。header 是头条目数组，payload 始终为存储的字符串（包括 JSON），contentType 是数据字段，不用于设置 HTTP 响应头。空值、未知类型及无法解析的 payload 仍可查询；客户端需调整原文解析和下载逻辑。
+- **Breaking raw API change:** `GET /api/messages/{id}/raw` no longer returns the raw body directly. It uses the `{ code, msg, data }` JSON envelope, where `data` is `{ header, payload, contentType }`. `header` is an array of header entries, `payload` is always the stored string, including for JSON, and `contentType` is a data field rather than an HTTP response header setting. Empty values, unknown types, and unparseable payloads remain queryable. Clients must update raw content parsing and download logic.
 
-- **平台数据改为读取投影：**`platformData` 从已保存的 provider 和 raw 即时生成，不依赖当前凭据，后续模型更新可能改变投影结果。详情及状态更新响应中，该字段可为 null，并新增 `platformDataError` 说明原因，正常时后者为 null；客户端不能再假设模型始终可用。通用展示字段、元数据和用户状态仍以保存值为准，投影失败不影响消息管理和 raw 查询。
+- **Platform data now uses read-time projections:** `platformData` is generated on demand from the stored provider and raw data, independently of current credentials. Future model updates may change projection results. In detail and status update responses, this field may be null, with a new `platformDataError` explaining why; the error field is null on success. Clients can no longer assume models are always available. Generic display fields, metadata, and user state still use stored values. Projection failures do not affect message management or raw queries.
 
-- **平台数据模型不兼容变更：**全部平台统一为 `platformData.event = { header, payload }`，分别承载白名单投递头和原生层级的已建模字段。移除人为分组、提升字段及派生字段；GitHub PR 分支改从 `event.payload.pull_request.head.ref` 和 `event.payload.pull_request.base.ref` 读取，GitLab、Stripe、Slack、飞书和 Shopify 需按原生路径及值类型适配。具体类型见 [Core 文档](crates/nomail-core/README.md)。不提供旧格式兼容。
+- **Breaking platform data model change:** All platforms now use `platformData.event = { header, payload }` for allowlisted delivery headers and modeled fields in their native nesting. Removed artificial grouping, flattened fields, and derived fields. GitHub PR branches must now be read from `event.payload.pull_request.head.ref` and `event.payload.pull_request.base.ref`. GitLab, Stripe, Slack, Feishu, and Shopify clients must adapt to native paths and value types. See [Core documentation](crates/nomail-core/README.md) for concrete types. The old format is not supported.
 
-- **Telegram 字段迁移：**移除 `chat_id/message_id/callback_query_id` 摘要字段，改从 `platformData.event.payload` 下相应消息或回调分支读取。`update_id` 位于 payload 顶层，没有额外 `update` 包装，不回填旧平台数据。
+- **Telegram field migration:** Removed the `chat_id/message_id/callback_query_id` summary fields. Read the corresponding message or callback branch under `platformData.event.payload` instead. `update_id` is at the payload root, with no additional `update` wrapper. Old platform data is not backfilled.
 
-### 修复
+### Fixed
 
-- 平台 payload 区分字段缺失、显式 null 和实际值：不再为缺失字段补 null 或空集合，保留实际提供的空值、false 和 0。依赖固定字段集合的客户端需适配。
+- Platform payloads now distinguish missing fields, explicit nulls, and present values. Missing fields are no longer filled with nulls or empty collections; explicitly supplied empty values, false, and 0 are preserved. Clients relying on fixed field sets must adapt.
 
-- Docker 构建环境升级至 Alpine 3.24，运行镜像升级至 Alpine 3.24.4，并在构建时安装该分支的系统安全更新。
+- Upgraded the Docker build environment to Alpine 3.24 and the runtime image to Alpine 3.24.4, installing that branch's system security updates during builds.
 
-### 升级说明
+### Upgrade notes
 
-**旧消息不兼容，不提供历史消息转换或兼容读取。需要保留旧消息时，不可直接采用以下升级方式。**
+**Old messages are incompatible. No historical message conversion or backward-compatible reading is provided. Do not use the following upgrade procedure if you need to retain old messages.**
 
-1. 备份数据库与配置，停止旧实例和请求写入。
-2. 由部署者手动物理清空 `notify_messages`，包括软删除记录；仅在客户端删除消息不够。无需清空整个数据库，账号、设备和配置可保留。
-3. 应用第 3 个迁移：新增 `raw_headers`、删除 `platform_data`。Server 启动时事务性执行；Workers 在切换新代码前应用 `0003_raw_storage.sql`。**消息表非空会导致迁移失败，应用不会自动删除消息。**
-4. 同步更新客户端对 raw 响应、平台字段路径和可空投影的处理。迁移后的数据库不能直接交回旧程序使用；回退需恢复升级前的备份。
+1. Back up the database and configuration, stop the old instance, and stop incoming writes.
+2. The operator must manually delete all rows from `notify_messages`, including soft-deleted records. Deleting messages only in a client is insufficient. The entire database need not be cleared; accounts, devices, and configurations can be retained.
+3. Apply the third migration, which adds `raw_headers` and drops `platform_data`. Server runs it transactionally at startup; Workers deployments must apply `0003_raw_storage.sql` before switching to the new code. **The migration fails if the message table is not empty; the application does not automatically delete messages.**
+4. Update clients to handle the raw response, platform field paths, and nullable projections. The migrated database cannot be used directly with the old application; rolling back requires restoring the pre-upgrade backup.
 
 ## [0.3.0] - 2026-11-07
 
-### 新增
+### Added
 
-- 新增 `GET /api/messages/cursor`，支持 `before` 加载历史、`after` 升序分批获取新增消息，复用消息列表筛选及预览结构，返回首尾及续查游标，不统计总数。原 `page` 分页接口保持不变；Server 和 Workers 通过新增迁移创建游标查询复合索引。
+- Added `GET /api/messages/cursor`, supporting `before` for historical messages and `after` for new messages in ascending batches. It reuses message list filters and preview structures, returns first/last and continuation cursors, and does not count totals. The existing `page` pagination endpoint is unchanged. Server and Workers create composite cursor query indexes through new migrations.
 
-### 变更
+### Changed
 
-- **SSE API 不兼容变更：**`message.created` 的 `data` 仅携带消息 `id` 和服务端接收时间 `receivedAt`（UTC，与消息接口的 `createdAt` 一致），不再携带标题、来源、级别、状态等消息字段。客户端收到通知后应通过消息列表或详情接口获取数据；连接恢复后仍需重新查询收件箱，不支持事件重放。
-- GitHub Release 正文改为使用更新日志中对应版本的内容；发布前校验版本条目，缺失、重复或为空时停止发布。二进制附件和 SHA-256 校验文件保持不变。
+- **Breaking SSE API change:** The `data` in `message.created` now contains only the message `id` and server receipt time `receivedAt` (UTC, matching `createdAt` in message APIs). It no longer includes title, source, level, status, or other message fields. Clients should fetch data through message list or detail endpoints after receiving a notification. They must still re-query the inbox after reconnecting; event replay is not supported.
+- GitHub Release bodies now use the matching version's changelog entry. Release validation stops publishing if the entry is missing, duplicated, or empty. Binary attachments and SHA-256 checksum files are unchanged.
 
-### 升级说明
+### Upgrade notes
 
-- 从 `0.2.0` 升级时可保留现有数据库及配置；Server 启动时自动应用游标索引迁移，Workers 需按安装指南应用新增 D1 迁移。迁移只新增索引，不新增业务列或删除数据；升级前仍应备份。
-- 依赖旧 SSE 消息字段的客户端必须同步调整；游标查询是接收顺序分页，不是可靠同步日志，详见[消息游标查询](https://git.neighbour.sg/neighbour/nomail-docs/src/branch/main/reference/message-cursor.md)。
+- Upgrades from `0.2.0` preserve existing databases and configuration. Server applies the cursor index migration automatically at startup; Workers deployments must apply the new D1 migration according to the installation guide. The migration only adds indexes, without adding business columns or deleting data. Back up before upgrading.
+- Clients relying on old SSE message fields must adapt. Cursor queries paginate by receipt order and are not a reliable synchronization log. See [Message cursor queries](https://git.neighbour.sg/neighbour/nomail-docs/src/branch/main/reference/message-cursor.md).
 
 ## [0.2.0] - 2026-11-04
 
-### 新增
+### Added
 
-- Webhook 配置开放 GitLab、Stripe、Slack、Telegram 和 Shopify，与 Generic、GitHub、飞书统一使用 Core 的强类型平台配置。
-- 标签发布流程新增 Linux AMD64、ARM64 原生可执行程序压缩包及 SHA-256 校验文件，包含服务端、密钥生成和账号重置工具；补充无需 Docker 的二进制安装说明。
+- Webhook configurations now expose GitLab, Stripe, Slack, Telegram, and Shopify, using Core's strongly typed platform configurations alongside Generic, GitHub, and Feishu.
+- Tag-based releases now provide Linux AMD64 and ARM64 native binary archives and SHA-256 checksum files, including the server, key generation, and account reset tools. Added binary installation instructions that do not require Docker.
 
-### 变更
+### Changed
 
-- **Webhook API 不兼容变更：**创建配置必须提供 `name` 和 `platform`，按 `platform.provider` 选择对应的 `credentials` 类型；移除旧顶层 `provider`、`secret` 及配置 `source`。严格拒绝未知字段、错误类型和不完整的平台替换。消息自身的来源字段不受影响。
-- PATCH 省略字段表示保留，提供 `platform` 时整体替换平台及凭据；空请求不更新时间，`description` 可用空字符串清除。查询只返回平台及认证模式摘要，不回传凭据。
-- 飞书 Verification Token 与 Encrypt Key 独立配置，支持仅 Token 或加密事件模式；Generic 无认证需显式选择，其他平台必须提供对应凭据；Stripe 支持多个签名密钥用于轮换。
-- 平台配置、纯校验及认证参数构造按平台目录归入 Core；App 保留配置管理、所有权、启停和整体加密持久化，Server 与 Workers 共用同一套契约。
-- **数据库不兼容变更：**SQLite/D1 新建表基线以 `encrypted_platform` 替代 `encrypted_secret`，移除配置 `source`，不提供旧数据库迁移。升级前须备份，使用新数据库初始化并重建配置；旧账号、消息等不会自动导入，也不会自动清理原数据。Server 在启动时拒绝缺少新配置列的旧数据库。
-- 许可证由 AGPL-3.0-only 调整为 FSL-1.1-ALv2，许可方为 NEIGHBOUR PTE. LTD.；每个版本提供满两年后可按 Apache-2.0 使用。此前已按 AGPL 发布版本的既有授权不受影响，具体条款见 [LICENSE](LICENSE)。
-- 安装指南改用已发布的 GHCR 镜像，补充二进制安装、配置及升级注意事项；平台参考文档扩展为七个平台的接收协议与配置协议，清理过时的需求与迁移说明。
+- **Breaking Webhook API change:** Creating a configuration requires `name` and `platform`; `platform.provider` selects the corresponding `credentials` type. Removed the old top-level `provider`, `secret`, and configuration `source` fields. Unknown fields, incorrect types, and incomplete platform replacements are strictly rejected. The message's own source field is unaffected.
+- Omitted PATCH fields remain unchanged. Supplying `platform` replaces the entire platform and credentials. Empty requests do not update timestamps; an empty string clears `description`. Queries return only platform and authentication mode summaries, never credentials.
+- Feishu Verification Token and Encrypt Key are configured independently, supporting Token-only and encrypted event modes. Generic unauthenticated mode must be selected explicitly; other platforms require their respective credentials. Stripe supports multiple signing secrets for rotation.
+- Platform configuration, pure validation, and authentication parameter construction move into Core's platform directories. App retains configuration management, ownership, enable/disable state, and encrypted persistence of the complete configuration. Server and Workers share the same contracts.
+- **Breaking database change:** The SQLite/D1 table creation baseline replaces `encrypted_secret` with `encrypted_platform` and removes configuration `source`, without migration support for old databases. Back up before upgrading, initialize a new database, and recreate configurations. Old accounts, messages, and other data are neither imported automatically nor deleted. Server rejects old databases missing the new configuration column at startup.
+- Changed the license from AGPL-3.0-only to FSL-1.1-ALv2, with NEIGHBOUR PTE. LTD. as licensor. Each version becomes available under Apache-2.0 two years after its release. Existing grants for versions previously released under AGPL are unaffected. See [LICENSE](LICENSE) for terms.
+- Installation guides now use published GHCR images and cover binary installation, configuration, and upgrade considerations. Platform references now cover receiving and configuration protocols for seven platforms. Removed outdated requirements and migration notes.
 
-### 修复
+### Fixed
 
-- 飞书配置 Encrypt Key 后，拒绝普通事件以明文形式投递，即使签名正确也不能绕过配置的加密要求；URL 验证仍使用独立的 Token 校验流程。
+- When a Feishu Encrypt Key is configured, ordinary events delivered in plaintext are rejected, even with a valid signature. URL verification still uses the separate Token validation flow.
 
 ## [0.1.0] - 2026-11-03
 
-首个带版本标签的发布，汇总此前开发成果：
+The first tagged release, summarizing earlier development:
 
-- 提供单用户、自托管通知收件箱后端，支持 Server（Actix Web + SQLite）和 Cloudflare Workers（D1 + Durable Objects）两种运行方式；包含账号与设备会话、Webhook 接收配置、消息管理、原文查看和在线 SSE 更新。
-- 产品接入 Generic、GitHub 和飞书 Webhook，支持来源认证、平台验证请求与幂等入库；独立 Core 提供更多平台协议解析能力。
-- 提供 OpenAPI、部署与贡献文档，以及原生双架构 CI、GHCR 多架构镜像和标签自动发布流程；支持代理来源 IP 解析，健康检查不再限流。
+- A single-user, self-hosted notification inbox backend with Server (Actix Web + SQLite) and Cloudflare Workers (D1 + Durable Objects) runtimes. Includes accounts and device sessions, Webhook receiving configurations, message management, raw content access, and live SSE updates.
+- Product integrations for Generic, GitHub, and Feishu Webhooks, with source authentication, platform verification requests, and idempotent persistence. The standalone Core library supports parsing protocols for additional platforms.
+- OpenAPI, deployment and contribution documentation, native dual-architecture CI, GHCR multi-architecture images, and automatic tag-based releases. Supports proxy source IP parsing, and health checks are no longer rate-limited.
 
-<!-- 发布新版本时，将 Unreleased 条目移入实际版本号和发布日期下，保留 Unreleased；不补改已发布标签的范围。 -->
+<!-- When releasing, move Unreleased entries under the actual version and release date, keeping Unreleased. Do not change the scope of previously released tags. -->
