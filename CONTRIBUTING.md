@@ -77,8 +77,6 @@ cargo test --locked -p nomail-app --features openapi --lib
 
 Commit generator/contract changes and their tests, not the generated JSON. Tests check consistency with current contracts, routes, schemas, and references; Workers tests also validate actual responses against it. CI generates and verifies a fresh file, then shares that exact artifact with its test jobs and the release workflow.
 
-Update `nomail-docs/guide/install.md` for changes to user procedures, and maintain API usage documentation in `nomail-docs/reference/`. Update this guide when contribution procedures change; keep the README limited to the project introduction and documentation links. See the [nomail-docs](https://git.neighbour.sg/neighbour/nomail-docs) documentation repository.
-
 ## Commits and reviews
 
 ### Commit conventions
