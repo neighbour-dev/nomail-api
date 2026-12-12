@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;
 
-const RELAY_ORIGIN: &str = "https://push.nomail.sg";
+const RELAY_ORIGIN: &str = "https://push.nomail.sh";
 pub const TOKEN_SETTING: &str = "NOMAIL_PUSH_TOKEN";
 pub const MAX_REPLY_BYTES: usize = 16 * 1024;
 pub const TIMEOUT_SECONDS: u64 = 5;
@@ -269,12 +269,12 @@ mod tests {
         assert_eq!(config.token(), token);
         assert_eq!(
             config.url(&job(false).request()).as_str(),
-            "https://push.nomail.sg/v1/caller/deliveries"
+            "https://push.nomail.sh/v1/caller/deliveries"
         );
         assert_eq!(
             config.url(&job(true).request()).as_str(),
             format!(
-                "https://push.nomail.sg{DELIVERIES}/{}",
+                "https://push.nomail.sh{DELIVERIES}/{}",
                 job(true).delivery_id
             )
         );

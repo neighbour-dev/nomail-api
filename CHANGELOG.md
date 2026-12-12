@@ -8,6 +8,7 @@ Git tags define released versions. Changes after a tag belong under `Unreleased`
 
 ### Changed
 
+- Server and Workers now use `https://push.nomail.sh` as the official mobile push relay.
 - **Server listening configuration change:** Use `NOMAIL_API_BIND` to configure the full listening address, such as `127.0.0.1:3000` or `[::1]:3000`. `PORT` is no longer read. Native deployments default to `127.0.0.1:3000`, and Docker images default to `0.0.0.0:3000`. To change the host port, edit `ports` in `compose.yml` directly.
 - Message and Webhook configuration lists still default to `page=1` and `pageSize=20` when these parameters are omitted. Explicit empty values, non-integers, `page < 1`, or `pageSize` outside `1–100` now return HTTP `400` instead of silently applying defaults or clamping values.
 - When account or Webhook configuration field validation fails, the HTTP `400` response's `msg` can report multiple invalid fields and their reasons.
@@ -17,7 +18,7 @@ Git tags define released versions. Changes after a tag belong under `Unreleased`
 
 ### Added
 
-- Server and Workers support iOS (APNs) and Android (FCM) system notifications through the official relay at `https://push.nomail.sg`, using one instance token for both channels. Notification titles use `NoMail: <message title>`, and bodies use the message summary. Delivery jobs are persisted together with new messages.
+- Server and Workers support iOS (APNs) and Android (FCM) system notifications through the official relay, using one instance token for both channels. Notification titles use `NoMail: <message title>`, and bodies use the message summary. Delivery jobs are persisted together with new messages.
 - `PUT`/`DELETE /api/device/push/token` register or remove the current device's push token. `GET`/`PUT /api/device/push/preferences` manage its overall switch and the four `low`, `normal`, `high`, and `urgent` level switches. The overall switch defaults to off, and all levels default to on. Devices under the same account have independent settings; push switches do not affect the inbox or SSE.
 - Added the Uptime Kuma platform (`uptimekuma`), supporting its default JSON Webhooks on both Server and Workers.
 

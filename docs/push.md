@@ -4,7 +4,7 @@
 
 ## 配置实例凭据
 
-从官方 `nomail-push` 获取**实例 Token**，不是管理 Token，也不是手机的设备 Token。APNs 和 FCM 共用同一个实例 Token。Server 和 Workers 固定使用 `https://push.nomail.sg`；不需要配置地址。请勿将实例 Token 提交到仓库或交给 App。
+从官方 `nomail-push` 获取**实例 Token**，不是管理 Token，也不是手机的设备 Token。APNs 和 FCM 共用同一个实例 Token。Server 和 Workers 固定使用 `https://push.nomail.sh`；不需要配置地址。请勿将实例 Token 提交到仓库或交给 App。
 
 - **Server / Docker Compose**：在 API 实例的 `.env` 中设置 `NOMAIL_PUSH_TOKEN=<实例 Token>`，然后重启 Server；Compose 需重建容器，让新环境变量生效。
 - **Cloudflare Workers**：用 `wrangler secret put NOMAIL_PUSH_TOKEN` 保存实例 Token。应用 D1 迁移并部署 Workers；保留 `wrangler.toml` 的每分钟 Cron，用于补偿未完成的交接。

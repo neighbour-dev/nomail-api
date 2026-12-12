@@ -22,7 +22,7 @@ test('Workers API on real local D1 and Durable Objects', { timeout: 180_000 }, a
   async function mockOutbound(request) {
     const url = new URL(request.url);
     // No request is forwarded to a real upstream, including on unexpected paths.
-    if (url.origin !== 'https://push.nomail.sg' ||
+    if (url.origin !== 'https://push.nomail.sh' ||
         url.pathname !== '/v1/caller/deliveries' || request.method !== 'POST') {
       return new Response(null, { status: 404 });
     }
