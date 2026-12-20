@@ -1,15 +1,53 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHmac, createHash, createCipheriv } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { unstable_startWorker } from 'wrangler';
 import { validateResponse, validateSse, protectedRoutes } from './contract.mjs';
 import { testMessageCursors } from './cursor.mjs';
+import { execLocalSql } from './local-d1.mjs';
 import { testRawStorageUpgrade, testSummaryStorageUpgrade } from './raw-storage.mjs';
+
+test('D1 raw storage upgrade migration', { timeout: 60_000 }, async () => {
+  const state = await mkdtemp(join(tmpdir(), 'nomail-worker-raw-upgrade-'));
+  try {
+    await testRawStorageUpgrade(state);
+  } finally {
+    await rm(state, { recursive: true, force: true });
+  }
+});
+
+test('D1 summary storage upgrade migration', { timeout: 60_000 }, async () => {
+  const state = await mkdtemp(join(tmpdir(), 'nomail-worker-summary-upgrade-'));
+  try {
+    await testSummaryStorageUpgrade(state);
+  } finally {
+    await rm(state, { recursive: true, force: true });
+  }
+});
+
+async function resolveWorkerConfig(state) {
+  if (process.env.NOMAIL_WORKERS_PREBUILT !== '1') {
+    return 'wrangler.toml';
+  }
+  const workerRoot = fileURLToPath(new URL('..', import.meta.url));
+  const mainPath = join(workerRoot, 'build', 'worker', 'shim.mjs');
+  await access(mainPath);
+  const migrationsPath = join(workerRoot, 'migrations');
+  const original = await readFile(join(workerRoot, 'wrangler.toml'), 'utf8');
+  const prebuilt = original
+    .replace(/^main\s*=\s*"[^"]*"/m, `main = ${JSON.stringify(mainPath)}`)
+    .replace(/^migrations_dir\s*=\s*"[^"]*"/m, `migrations_dir = ${JSON.stringify(migrationsPath)}`)
+    .replace(/\n?\[build\]\r?\ncommand\s*=\s*"[^"]*"\r?\n?/m, '\n');
+  const configPath = join(state, 'wrangler.prebuilt.toml');
+  await writeFile(configPath, prebuilt);
+  return configPath;
+}
 
 test('Workers API on real local D1 and Durable Objects', { timeout: 180_000 }, async () => {
   const state = await mkdtemp(join(tmpdir(), 'nomail-worker-test-'));
@@ -37,12 +75,11 @@ test('Workers API on real local D1 and Durable Objects', { timeout: 180_000 }, a
     } }, { status: 202 });
   }
   try {
-    await testRawStorageUpgrade(state);
-    await testSummaryStorageUpgrade(state);
     const migration = spawnSync('wrangler', ['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', state], { encoding: 'utf8', env: { ...process.env, CI: 'true' } });
     assert.equal(migration.status, 0, migration.stdout + migration.stderr);
+    const workerConfig = await resolveWorkerConfig(state);
     worker = await unstable_startWorker({
-      config: 'wrangler.toml',
+      config: workerConfig,
       bindings: {
         JWT_SECRET: { type: 'secret_text', value: 'local-test-secret-never-use-in-production' },
         SECRET_ENCRYPTION_KEY: { type: 'secret_text', value: Buffer.alloc(32, 7).toString('base64') },
@@ -143,9 +180,7 @@ test('Workers API on real local D1 and Durable Objects', { timeout: 180_000 }, a
     assert.equal((await api('GET', `/api/webhook/configs/%2B${config.id}`, undefined, token)).id, config.id);
     await api('PATCH', configPath, { name: 'Updated' }, token);
     function localSql(command) {
-      const result = spawnSync('wrangler', ['d1', 'execute', 'DB', '--local', '--persist-to', state, '--json', '--command', command], { encoding: 'utf8', env: { ...process.env, CI: 'true' } });
-      assert.equal(result.status, 0, result.stdout + result.stderr);
-      return JSON.parse(result.stdout)[0].results;
+      return execLocalSql(state, command);
     }
     const messageColumns = localSql('PRAGMA table_info(notify_messages);').map(c => c.name);
     assert.ok(messageColumns.includes('raw_headers'));
@@ -401,8 +436,7 @@ test('Workers API on real local D1 and Durable Objects', { timeout: 180_000 }, a
     assert.equal((await api('GET', '/api/messages?page=9007199254740994&pageSize=1', undefined, token)).items.length, 0);
     // A second owner is seeded through local admin SQL, not a public signup API.
     // This uses the isolated test DB and never touches any remote/user database.
-    const seed = spawnSync('wrangler', ['d1', 'execute', 'DB', '--local', '--persist-to', state, '--command', `INSERT INTO users(username,password_hash,created_at,updated_at) VALUES ('scope-other','not-used',strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')); INSERT INTO webhook_configs(user_id,name,key,provider,encrypted_platform,enabled,created_at,updated_at) SELECT id,'Foreign','foreign-scope-key','generic','${anonymousCiphertext}',1,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM users WHERE username='scope-other';`], { encoding: 'utf8', env: { ...process.env, CI: 'true' } });
-    assert.equal(seed.status, 0, seed.stdout + seed.stderr);
+    localSql(`INSERT INTO users(username,password_hash,created_at,updated_at) VALUES ('scope-other','not-used',strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now')); INSERT INTO webhook_configs(user_id,name,key,provider,encrypted_platform,enabled,created_at,updated_at) SELECT id,'Foreign','foreign-scope-key','generic','${anonymousCiphertext}',1,strftime('%Y-%m-%dT%H:%M:%fZ','now'),strftime('%Y-%m-%dT%H:%M:%fZ','now') FROM users WHERE username='scope-other';`);
     const foreignConfig = localSql("SELECT * FROM webhook_configs WHERE key='foreign-scope-key';")[0];
     const foreignConfigPath = `/api/webhook/configs/${foreignConfig.id}`;
     await api('GET', foreignConfigPath, undefined, token, 404);
@@ -421,9 +455,7 @@ test('Workers API on real local D1 and Durable Objects', { timeout: 180_000 }, a
     const scopedBatch = await api('POST', '/api/messages/batch', { ids: [stateMessage.messageId, stateMessage.messageId, stateSecond.messageId, foreign.messageId, created.messageId], action: 'mark_read' }, token);
     assert.equal(scopedBatch.affected, 2);
     assert.equal((await api('GET', statePath, undefined, token)).readAt, (await api('GET', `/api/messages/${stateSecond.messageId}`, undefined, token)).readAt);
-    const scopeCheck = spawnSync('wrangler', ['d1', 'execute', 'DB', '--local', '--persist-to', state, '--json', '--command', `SELECT status,pinned FROM notify_messages WHERE id='${foreign.messageId}';`], { encoding: 'utf8', env: { ...process.env, CI: 'true' } });
-    assert.equal(scopeCheck.status, 0, scopeCheck.stdout + scopeCheck.stderr);
-    const foreignRow = JSON.parse(scopeCheck.stdout)[0].results[0];
+    const foreignRow = localSql(`SELECT status,pinned FROM notify_messages WHERE id='${foreign.messageId}';`)[0];
     assert.equal(foreignRow.status, 'unread');
     assert.equal(foreignRow.pinned, 0);
     for (const [body, contentType] of [['{', 'application/json'], ['{}', 'text/plain']]) {

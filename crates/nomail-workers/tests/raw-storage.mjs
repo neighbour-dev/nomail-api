@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { execLocalSql } from './local-d1.mjs';
 
 // Schema-only upgrade test in a separate local D1 instance. No legacy payload
 // transformation and no deployment/user database is accessed by this helper.
@@ -21,7 +22,7 @@ export async function testRawStorageUpgrade(root) {
     else assert.notEqual(result.status, 0, 'upgrade must reject nonempty messages');
     return result;
   };
-  const sql = command => JSON.parse(run(['d1', 'execute', 'DB', '--local', '--persist-to', state, '--json', '--command', command]).stdout)[0].results;
+  const sql = command => execLocalSql(state, command);
   run(['d1', 'migrations', 'apply', 'DB', '--config', config, '--local', '--persist-to', state]);
   sql(`INSERT INTO webhook_configs(id,created_at,updated_at,user_id,name,key,provider,encrypted_platform) VALUES (1,'2026','2026',1,'Kept config','kept-key','generic','ciphertext-kept'); INSERT INTO notify_messages(id,created_at,updated_at,webhook_config_id,provider,event_type,platform_data,title,content,level,raw_payload,content_type) VALUES ('10000000-0000-0000-0000-000000000001','2026','2026',1,'generic','message','{"provider":"generic"}','keep me','body','normal','{}','application/json');`);
   const rejected = run(['d1', 'migrations', 'apply', 'DB', '--local', '--persist-to', state], false);
@@ -56,7 +57,7 @@ export async function testSummaryStorageUpgrade(root) {
     assert.equal(result.status, 0, result.stdout + result.stderr);
     return result;
   };
-  const sql = command => JSON.parse(run(['d1', 'execute', 'DB', '--local', '--persist-to', state, '--json', '--command', command]).stdout)[0].results;
+  const sql = command => execLocalSql(state, command);
   run(['d1', 'migrations', 'apply', 'DB', '--config', config, '--local', '--persist-to', state]);
   sql(`INSERT INTO webhook_configs(id,created_at,updated_at,user_id,name,key,provider,encrypted_platform) VALUES (1,'2026','2026',1,'Kept config','kept-key','generic','kept-ciphertext');
     INSERT INTO notify_messages(id,created_at,updated_at,webhook_config_id,provider,event_type,title,source,content,level,raw_payload,content_type)

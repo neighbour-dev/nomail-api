@@ -144,4 +144,6 @@ jobs:
       # npm test applies D1 migrations and starts Wrangler locally with isolated
       # persistence and a mocked push relay. No Cloudflare credentials are needed.
       - name: Test Workers with local D1 and Durable Objects
+        env:
+          NOMAIL_WORKERS_PREBUILT: "1"
         run: npm test
