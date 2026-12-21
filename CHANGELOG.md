@@ -6,13 +6,20 @@ Git tags define released versions. Changes after a tag belong under `Unreleased`
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-21
+
 ### Changed
 
-- Server and Workers now use `https://push.nomail.sh` as the official mobile push relay.
-- **Server listening configuration change:** Use `NOMAIL_API_BIND` to configure the full listening address, such as `127.0.0.1:3000` or `[::1]:3000`. `PORT` is no longer read. Native deployments default to `127.0.0.1:3000`, and Docker images default to `0.0.0.0:3000`. To change the host port, edit `ports` in `compose.yml` directly.
-- Message and Webhook configuration lists still default to `page=1` and `pageSize=20` when these parameters are omitted. Explicit empty values, non-integers, `page < 1`, or `pageSize` outside `1–100` now return HTTP `400` instead of silently applying defaults or clamping values.
-- When account or Webhook configuration field validation fails, the HTTP `400` response's `msg` can report multiple invalid fields and their reasons.
-- **Breaking push preferences API change:** `GET`/`PUT /api/device/push/preferences` now read and write only the current device's `enabled` flag. The four level switches move to `pushPolicy` on the Webhook receiving configuration, shared by devices under the same account. All four levels default to enabled for every project. Upgrades preserve the device-wide switch and push registrations but discard old per-device level preferences. Server migrates automatically at startup; Workers deployments must apply D1 migration `0006_project_push_policy.sql` before deploying.
+- **Breaking push preferences API change:** `GET`/`PUT /api/device/push/preferences` now read and write only the current device's `enabled` flag. The four level switches (`low`, `normal`, `high`, `urgent`) moved to `pushPolicy` on each Webhook receiving configuration and are shared by all devices under the same account, defaulting to all enabled for every project.
+- **Official mobile push relay:** Server and Workers now use `https://push.nomail.sh` as the official mobile push relay.
+- **Breaking server listening configuration change:** Use `NOMAIL_API_BIND` to configure the full listening address (for example, `127.0.0.1:3000` or `[::1]:3000`). `PORT` is no longer read. Native deployments default to `127.0.0.1:3000`, and Docker images default to `0.0.0.0:3000`. To change the host port in Docker Compose, edit `ports` in `compose.yml` directly.
+- **Breaking pagination and validation change:** Message and Webhook configuration lists still default to `page=1` and `pageSize=20` when omitted, but explicit empty values, non-integers, `page < 1`, or `pageSize` outside `1–100` now return HTTP `400` instead of silently applying defaults or clamping. When account or Webhook configuration field validation fails, the HTTP `400` response's `msg` may now report multiple invalid fields and their reasons.
+
+### Upgrade notes
+
+- Upgrades from `0.6.0` preserve device-wide push switches and push token registrations, discard old per-device level filters, and enable all four `pushPolicy` levels for existing Webhook configurations. Server applies the migration automatically at startup; Workers deployments must apply D1 migration `0006_project_push_policy.sql` before deploying.
+- Native Server operators using `PORT` must switch to `NOMAIL_API_BIND` (for example, `NOMAIL_API_BIND=0.0.0.0:3000` if external access is needed instead of the new `127.0.0.1:3000` default).
+- Clients must update `GET`/`PUT /api/device/push/preferences` to send/read only `enabled`, manage level filters through Webhook configuration `pushPolicy`, and avoid sending empty or out-of-range pagination query values. See [Push configuration](docs/push.md).
 
 ## [0.6.0] - 2026-11-26
 
